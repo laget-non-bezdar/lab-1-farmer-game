@@ -13,7 +13,7 @@ static Player *new_game(Player *old, Clock *time) {
         return old;
     char name[MAX_NAME_LEN];
     if (!read_line("Имя фермера: ", name, sizeof name)) return old;
-    release(old);
+    finish_player(old);
     Player *p = create_player(name);
     if (!p) puts("Не хватает памяти для героя.");
     time->day = START_DAY;
@@ -60,7 +60,7 @@ int main(void) {
             case 10: start_adventure(player, &clock, names); break;
         }
     }
-    release(player);
+    finish_player(player);
     return 0;
 }
 // ===== КОНЕЦ ЛР №5 | жизненный цикл персонажа и меню =====

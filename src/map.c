@@ -149,6 +149,7 @@ static void clear_frame(void) {
 
 static void draw(const Map *m, const Player *p, const Clock *clock) {
     clear_frame();
+    if (p->godmode) puts("GODMODE | HP и силы не расходуются, рекорды отключены.");
     printf("Этаж %d | День %d, %02d:00 | @ на [%c] | D выход, U вверх\n",
            m->floor, clock->day, clock->hour, m->cells[p->y][p->x]);
     for (int y = 0; y < m->height; ++y) {
@@ -169,12 +170,12 @@ static int exhausted(const Player *p, const Clock *time) {
 }
 
 static void pay_step(Player *p) {
-    p->stamina -= STEP_COST;
+    if (!p->godmode) p->stamina -= STEP_COST;
     hunger_step(p);
 }
 
 static void climb(Player *p, Clock *time, int new_floor) {
-    p->stamina -= FLOOR_COST;
+    if (!p->godmode) p->stamina -= FLOOR_COST;
     if (p->stamina < 0) p->stamina = 0;
     advance_hour(p, time);
     p->gold += GOLD_FACTOR * new_floor;
@@ -228,8 +229,7 @@ static void update(Map *m, Player *p, Clock *clock, Trip *trip,
                    char cmd, char names[][MAX_NAME_LEN]) {
     int dx, dy;
     if (cmd == 'e') {
-        eat(p);
-        strcpy(m->event, "Проверили припасы.");
+        eat(p, m->event);
         return;
     }
     if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
@@ -266,6 +266,8 @@ static Map *enter_floor(int floor, Player *p) {
         puts("Не удалось создать этаж.");
         return NULL;
     }
+    m->entered = time(NULL);
+    if (!p->godmode && floor > p->stats.best_floor) p->stats.best_floor = floor;
     if (floor == 1) strcpy(m->event, "Идите к объекту, чтобы взаимодействовать.");
     else snprintf(m->event, sizeof m->event, "Подъём! +%d золота.", GOLD_FACTOR * floor);
     return m;
@@ -287,12 +289,18 @@ void start_adventure(Player *p, Clock *clock, char names[][MAX_NAME_LEN]) {
         }
         update(m, p, clock, &trip, cmd, names);
         if (!exhausted(p, clock) && m->cells[p->y][p->x] == 'U') {
+            // ЛР №7. Выход по Q и обморок не дают рекорд скорости.
+            int seconds = seconds_since(m->entered);
+            if (!p->godmode && (p->stats.best_seconds < 0 || seconds < p->stats.best_seconds))
+                p->stats.best_seconds = seconds;
             free_map(m);
             m = NULL;
             climb(p, clock, ++floor);
             if (!exhausted(p, clock)) {
                 m = enter_floor(floor, p);
                 if (!m) break;
+                size_t used = strlen(m->event);
+                snprintf(m->event + used, sizeof m->event - used, " Этаж пройден за %d с.", seconds);
             }
         }
         if (exhausted(p, clock)) {

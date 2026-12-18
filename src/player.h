@@ -1,6 +1,16 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 #include "utils.h"
+#include <time.h>
+
+// ===== НАЧАЛО ЛР №7 | Личное дело =====
+typedef struct Stats {
+    int steps, trees, rocks, heals, kills, best_floor;
+    int max_hit, max_loss;
+    int best_seconds; // -1 означает, что ещё не пройден ни один этаж.
+    int played;
+} Stats;
+// ===== КОНЕЦ ЛР №7 | Личное дело =====
 
 // ===== НАЧАЛО ЛР №5 | данные персонажа =====
 #define INVENTORY_SIZE 10
@@ -20,6 +30,9 @@ enum Item { EMPTY, WOOD, ROCK, SEED, CAN, HOE, APPLE, WHEAT, MILK, COIN };
 
 typedef struct Player {
     int attack, defense, exp, level;
+    Stats stats;
+    time_t session_start;
+    int godmode; // Только на время запуска. В файл не попадает.
     char name[MAX_NAME_LEN];
     int hp, max_hp;
     int stamina, max_stamina;
@@ -40,7 +53,11 @@ typedef struct Food {
     int satiety, energy;
 } Food;
 void gain_exp(Player *p, int amount);
-void eat(Player *p);
+void eat(Player *p, char *event);
+int seconds_since(time_t start);
+int played_seconds(const Player *p);
+void show_stats(const Player *p);
+void finish_player(Player *p);
 void hunger_step(Player *p);
 // ===== КОНЕЦ ЛР №5 | вариант 10, рацион =====
 

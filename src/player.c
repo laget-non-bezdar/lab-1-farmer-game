@@ -13,6 +13,8 @@ Player *create_player(const char *name) {
     p->hp = p->max_hp = START_HP;
     p->hunger = FULL;
     p->level = 1;
+    p->session_start = time(NULL);
+    p->stats.best_seconds = -1;
     p->attack = BASE_ATTACK;
     p->defense = BASE_DEFENSE;
     p->stamina = p->max_stamina = START_STAMINA;
@@ -103,18 +105,20 @@ static void lose_food(Player *p, int cost) {
 }
 
 void hunger_step(Player *p) {
+    if (!p->godmode) ++p->stats.steps;
     if (++p->steps_in_group == STEPS_PER_COST) {
         p->steps_in_group = 0;
         lose_food(p, WALK_COST);
     }
-    if (p->hunger < LOW_FOOD) {
+    if (!p->godmode && p->hunger < LOW_FOOD) {
         p->hp -= HUNGER_DAMAGE;
         if (p->hp < 0) p->hp = 0;
         puts("Голод! Вы теряете здоровье. Нажмите E, чтобы поесть.");
     }
 }
 
-void eat(Player *p) {
+void eat(Player *p, char *event) {
+    strcpy(event, "Приём пищи отменён.");
     const Food menu[MAX_ITEMS] = {
         [APPLE] = {"Яблоко", 30, 10},
         [WHEAT] = {"Пшеница", 10, 5},
@@ -128,14 +132,14 @@ void eat(Player *p) {
             ++available;
         }
     }
-    if (!available) { puts("В рюкзаке нет еды."); return; }
+    if (!available) { strcpy(event, "В рюкзаке нет еды."); return; }
     int slot;
     if (!read_number("Слот с едой (-1 отмена): ", -1, INVENTORY_SIZE-1, &slot) || slot < 0)
         return;
     Food f = menu[p->inventory[slot]];
-    if (!f.name) { puts("В этом слоте нет еды."); return; }
+    if (!f.name) { strcpy(event, "В этом слоте нет еды."); return; }
     if (p->hunger == FULL && p->stamina == p->max_stamina) {
-        puts("Вы уже сыты и полны сил.");
+        strcpy(event, "Вы уже сыты и полны сил.");
         return;
     }
     p->hunger += f.satiety;
@@ -143,7 +147,7 @@ void eat(Player *p) {
     p->stamina += f.energy;
     if (p->stamina > p->max_stamina) p->stamina = p->max_stamina;
     p->inventory[slot] = EMPTY;
-    printf("Съедено: %s. Сытость: %d. Силы: %d.\n", f.name, p->hunger, p->stamina);
+    snprintf(event, MAX_LINE_LEN, "Съедено: %s. Сытость: %d. Силы: %d.", f.name, p->hunger, p->stamina);
 }
 // ===== КОНЕЦ ЛР №5 | вариант 10, питание =====
 
@@ -195,3 +199,37 @@ void gain_exp(Player *p, int amount) {
     }
 }
 // ===== КОНЕЦ ЛР №6 | Ролевая прогрессия =====
+
+// ===== НАЧАЛО ЛР №7 | Учёт реального времени и итогов =====
+int seconds_since(time_t start) {
+    double elapsed = difftime(time(NULL), start);
+    if (elapsed < 0) return 0;
+    return elapsed > INT_MAX ? INT_MAX : (int)elapsed;
+}
+
+// В played лежит только время прошлых сессий. Просмотр статистики его не меняет.
+int played_seconds(const Player *p) {
+    int now = p->godmode ? 0 : seconds_since(p->session_start);
+    if (now > INT_MAX - p->stats.played) return INT_MAX;
+    return p->stats.played + now;
+}
+
+void show_stats(const Player *p) {
+    const Stats *s = &p->stats;
+    printf("\n=== Статистика: %s ===\n", p->name);
+    if (p->godmode) puts("Режим отладки. Рекорды заморожены.");
+    printf("Шаги: %d | Деревья: %d | Камни: %d | Аптечки: %d\n",
+           s->steps, s->trees, s->rocks, s->heals);
+    printf("Победы: %d | Самый высокий этаж: %d\n", s->kills, s->best_floor);
+    printf("Максимальный удар: %d | Получено за удар: %d\n", s->max_hit, s->max_loss);
+    if (s->best_seconds < 0) puts("Рекорд этажа: пока нет");
+    else printf("Рекорд этажа: %d с\n", s->best_seconds);
+    printf("Время в игре: %d с\n", played_seconds(p));
+}
+
+void finish_player(Player *p) {
+    if (!p) return;
+    show_stats(p);
+    release(p);
+}
+// ===== КОНЕЦ ЛР №7 | Учёт реального времени и итогов =====

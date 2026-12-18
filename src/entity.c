@@ -122,6 +122,7 @@ static int damage(int attack, int defense) {
 // Один ввод — один обмен ударами. Побеждённый враг не отвечает.
 static void fight(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event) {
     int hit = damage(p->attack, e->defense);
+    if (!p->godmode && hit > p->stats.max_hit) p->stats.max_hit = hit;
     e->hp -= hit;
     if (e->hp <= 0) {
         e->is_alive = 0;
@@ -132,7 +133,8 @@ static void fight(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event)
                  hit, WIN_GOLD, loot);
         reward(p, MONSTER_XP, event);
     } else {
-        int loss = damage(e->attack, p->defense);
+        int loss = p->godmode ? 0 : damage(e->attack, p->defense);
+        if (loss > p->stats.max_loss) p->stats.max_loss = loss;
         p->hp -= loss;
         if (p->hp < 0) p->hp = 0;
         snprintf(event, MAX_LINE_LEN, "Удар %d. У врага %d/%d HP. Ответ: -%d HP.",
@@ -141,7 +143,7 @@ static void fight(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event)
 }
 
 void interact(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event) {
-    p->stamina -= ACTION_COST;
+    if (!p->godmode) p->stamina -= ACTION_COST;
     if (p->stamina < 0) p->stamina = 0;
     if (e->type == ENT_HEAL) {
         hunger_step(p);
@@ -149,5 +151,15 @@ void interact(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event) {
         else snprintf(event, MAX_LINE_LEN, "Голод! До аптечки не дошли.");
     } else if (e->type == ENT_MONSTER) fight(p, e, names, event);
     else harvest(p, e, names, event);
+    // В статистику идёт уничтоженный объект, даже если добыча не влезла.
+    if (!e->is_alive && !p->godmode) {
+        switch (e->type) {
+            case ENT_TREE: ++p->stats.trees; break;
+            case ENT_ROCK: ++p->stats.rocks; break;
+            case ENT_HEAL: ++p->stats.heals; break;
+            case ENT_MONSTER: ++p->stats.kills; break;
+            default: break;
+        }
+    }
 }
 // ===== КОНЕЦ ЛР №6 | Бой и взаимодействие =====

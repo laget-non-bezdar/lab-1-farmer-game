@@ -5,6 +5,7 @@
 typedef struct Map {
     Entity *entities;
     int count;
+    time_t entered;
     char event[MAX_LINE_LEN];
     char **cells;
     int width, height, floor;
