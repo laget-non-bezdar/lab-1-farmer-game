@@ -3,6 +3,11 @@
 #include <stdlib.h>
 #include <ctype.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 // ===== НАЧАЛО ЛР №4 | башня и сквозняк =====
 #define MIN_MAP_SIZE 8
@@ -130,17 +135,33 @@ static int direction(char c, int *dx, int *dy) {
 #define GOLD_FACTOR 10
 #define RESCUE_DIVISOR 2
 
-static void draw(const Map *m, const Player *p, const Clock *time) {
-    printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
-           p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold, m->floor, time->hour);
-    printf("Сытость: %d/%d | День %d\n", p->hunger, FULL, time->day);
+static void clear_frame(void) {
+#ifdef _WIN32
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (!GetConsoleMode(out, &mode) ||
+        !SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) return;
+#else
+    if (!isatty(STDOUT_FILENO)) return;
+#endif
+    printf("\033[2J\033[H");
+}
+
+static void draw(const Map *m, const Player *p, const Clock *clock) {
+    clear_frame();
+    printf("Этаж %d | День %d, %02d:00 | @ на [%c] | D выход, U вверх\n",
+           m->floor, clock->day, clock->hour, m->cells[p->y][p->x]);
     for (int y = 0; y < m->height; ++y) {
         for (int x = 0; x < m->width; ++x)
             printf("%c ", x == p->x && y == p->y ? '@' : m->cells[y][x]);
         putchar('\n');
     }
-    printf("@ — вы на [%c], D — выход, U — вверх, # T R — преграды, стрелки — ветер.\n",
-           m->cells[p->y][p->x]);
+    puts("T дерево, R камень, + аптечка, M враг, стрелки — ветер");
+    printf("HP: %d/%d | Силы: %d/%d | Сытость: %d/%d | Золото: %d\n",
+           p->hp, p->max_hp, p->stamina, p->max_stamina, p->hunger, FULL, p->gold);
+    printf("Уровень %d | Опыт %d/%d | Атака %d | Защита %d\n",
+           p->level, p->exp, p->level * XP_FACTOR, p->attack, p->defense);
+    printf("Последнее событие: %s\n", m->event);
 }
 
 static int exhausted(const Player *p, const Clock *time) {
@@ -167,18 +188,19 @@ static void rescue(Player *p) {
 }
 
 // ===== НАЧАЛО ЛР №4 | шаг и сдвиг ветром, с расходами из ЛР №5 =====
-static void walk(const Map *m, Player *p, const Clock *time, char cmd) {
+static void walk(Map *m, Player *p, const Clock *time, char cmd) {
     int dx, dy;
     if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
         puts("Неизвестная команда.");
         return;
     }
-    if (!move_one(m, p, dx, dy)) { puts("Путь закрыт."); return; }
+    if (!move_one(m, p, dx, dy)) { strcpy(m->event, "Путь закрыт."); return; }
+    strcpy(m->event, "Шаг.");
     pay_step(p);
     char tile = m->cells[p->y][p->x];
     if (!strchr(WIND_SIGNS, tile)) return;
     direction(tile, &dx, &dy);
-    puts("Сквозняк!");
+    strcpy(m->event, "Сквозняк!");
     for (int i = 0; i < WIND_PUSH && !exhausted(p, time); ++i) {
         if (!move_one(m, p, dx, dy)) break;
         pay_step(p);
@@ -188,37 +210,104 @@ static void walk(const Map *m, Player *p, const Clock *time, char cmd) {
 
 // ===== КОНЕЦ ЛР №4 | шаг и сдвиг ветром, с расходами из ЛР №5 =====
 
-void start_adventure(Player *p, Clock *time) {
-    if (!p || exhausted(p, time)) { puts("Поход недоступен. Создайте героя или поспите."); return; }
-    Map *m = create_map(1);
-    if (!m) { puts("Не хватает памяти для карты."); return; }
-    generate(m, p);
+// ===== КОНЕЦ ЛР №5 | состояние героя в башне =====
+
+// ===== НАЧАЛО ЛР №6 | Цикл похода и дневник =====
+typedef struct Trip {
+    int resources, kills;
+} Trip;
+
+static char input_command(void) {
+    char line[MAX_LINE_LEN];
+    if (!read_line("WASD — шаг/действие, E — еда, Q — домой на D: ", line, sizeof line))
+        return 0;
+    return line[1] ? '?' : (char)tolower((unsigned char)line[0]);
+}
+
+static void update(Map *m, Player *p, Clock *clock, Trip *trip,
+                   char cmd, char names[][MAX_NAME_LEN]) {
+    int dx, dy;
+    if (cmd == 'e') {
+        eat(p);
+        strcpy(m->event, "Проверили припасы.");
+        return;
+    }
+    if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
+        strcpy(m->event, cmd == 'q' ? "Для выхода встаньте на D." : "Нужна одна клавиша WASD/E/Q.");
+        return;
+    }
+    Entity *e = entity_at(m->entities, m->count, p->x + dx, p->y + dy);
+    if (!e) {
+        walk(m, p, clock, cmd);
+        if (p->hunger < LOW_FOOD && p->hp > 0) strcat(m->event, " Голод! E — поесть.");
+        return;
+    }
+    interact(p, e, names, m->event);
+    if (!e->is_alive) {
+        m->cells[e->y][e->x] = '.';
+        if (e->type == ENT_MONSTER) ++trip->kills;
+        else if (e->type != ENT_HEAL) ++trip->resources;
+    }
+}
+
+static void report(const Player *p, int day, int floor, Trip trip, const char *reason) {
+    FILE *file = fopen("diary.txt", "a");
+    if (!file) { puts("Не удалось открыть diary.txt."); return; }
+    int result = fprintf(file, "%s | День %d | Этаж %d | Ресурсы: %d | Победы: %d | %s\n",
+                         p->name, day, floor, trip.resources, trip.kills, reason);
+    if (fclose(file) || result < 0) puts("Ошибка записи отчёта.");
+    else puts("Отчёт добавлен в diary.txt.");
+}
+
+static Map *enter_floor(int floor, Player *p) {
+    Map *m = create_map(floor);
+    if (!m || !generate(m, p)) {
+        free_map(m);
+        puts("Не удалось создать этаж.");
+        return NULL;
+    }
+    if (floor == 1) strcpy(m->event, "Идите к объекту, чтобы взаимодействовать.");
+    else snprintf(m->event, sizeof m->event, "Подъём! +%d золота.", GOLD_FACTOR * floor);
+    return m;
+}
+
+void start_adventure(Player *p, Clock *clock, char names[][MAX_NAME_LEN]) {
+    if (!p || exhausted(p, clock)) { puts("Поход недоступен. Создайте героя или поспите."); return; }
+    Trip trip = {0};
+    int floor = 1;
+    Map *m = enter_floor(floor, p);
+    if (!m) return;
+    draw(m, p, clock);
     for (;;) {
-        draw(m, p, time);
-        char line[MAX_LINE_LEN];
-        if (!read_line("WASD — шаг, E — еда, Q — домой на D: ", line, sizeof line)) break;
-        if (line[1]) { puts("Введите одну клавишу."); continue; }
-        char cmd = (char)tolower((unsigned char)line[0]);
-        if (cmd == 'e') { eat(p); continue; }
-        if (cmd == 'q') {
-            if (m->cells[p->y][p->x] == 'D') { puts("Вернулись домой."); break; }
-            puts("Для выхода встаньте на D.");
-            continue;
+        char cmd = input_command();
+        if (!cmd || (cmd == 'q' && m->cells[p->y][p->x] == 'D')) {
+            report(p, clock->day, floor, trip, "Возвращение");
+            puts("Вернулись домой.");
+            break;
         }
-        walk(m, p, time, cmd);
-        if (exhausted(p, time)) { rescue(p); break; }
-        if (m->cells[p->y][p->x] == 'U') {
-            int next = m->floor + 1;
+        update(m, p, clock, &trip, cmd, names);
+        if (!exhausted(p, clock) && m->cells[p->y][p->x] == 'U') {
             free_map(m);
             m = NULL;
-            climb(p, time, next);
-            if (exhausted(p, time)) { rescue(p); break; }
-            m = create_map(next);
-            if (!m) { puts("Не хватает памяти для карты."); break; }
-            generate(m, p);
+            climb(p, clock, ++floor);
+            if (!exhausted(p, clock)) {
+                m = enter_floor(floor, p);
+                if (!m) break;
+            }
         }
+        if (exhausted(p, clock)) {
+            if (m) puts(m->event);
+            report(p, clock->day, floor, trip, "Обморок");
+            rescue(p);
+            ++clock->day;
+            clock->hour = START_HOUR;
+            p->hp = p->max_hp;
+            p->stamina = p->max_stamina;
+            break;
+        }
+        draw(m, p, clock);
     }
     free_map(m);
     p->x = p->y = 0;
 }
-// ===== КОНЕЦ ЛР №5 | состояние героя в башне =====
+// ===== КОНЕЦ ЛР №6 | Цикл похода и дневник =====

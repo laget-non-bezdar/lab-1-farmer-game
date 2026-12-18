@@ -57,7 +57,7 @@ int main(void) {
             case 7: search_bag(player, names); break;
             case 8: write_diary(player, clock, names); break;
             case 9: unpack_map_task(); break;
-            case 10: start_adventure(player, &clock); break;
+            case 10: start_adventure(player, &clock, names); break;
         }
     }
     release(player);
