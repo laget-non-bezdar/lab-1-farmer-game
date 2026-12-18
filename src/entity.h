@@ -3,6 +3,7 @@
 #include "player.h"
 
 // ===== НАЧАЛО ЛР №6 | Объекты этажа =====
+#define PERCENT 100
 enum EntityType { ENT_TREE, ENT_ROCK, ENT_HEAL, ENT_MONSTER, TYPE_COUNT };
 typedef struct Entity {
     enum EntityType type;

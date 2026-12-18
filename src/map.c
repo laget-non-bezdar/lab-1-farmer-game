@@ -7,7 +7,7 @@
 // ===== НАЧАЛО ЛР №4 | башня и сквозняк =====
 #define MIN_MAP_SIZE 8
 #define MAX_MAP_SIZE 15
-#define OBSTACLE_CHANCE 15
+#define CELLS_PER_OBJECT 5
 #define WIND_CHANCE 10
 #define WIND_PUSH 3
 #define WIND_SIGNS "^v<>"
@@ -35,20 +35,46 @@ void free_map(Map *m) {
     if (!m) return;
     // calloc обнуляет указатели ещё не созданных строк. free(NULL) безопасен.
     for (int y = 0; y < m->height; ++y) free(m->cells[y]);
+    free_entities(m->entities);
     free(m->cells);
     release(m);
 }
 
-static void generate(Map *m, Player *p) {
+// ЛР №6. Перемешиваем только доступные для размещения клетки.
+// Коридор между D и U заранее отмечен пробелами и не попадёт в список.
+static int populate(Map *m) {
+    typedef struct Point { int x, y; } Point;
+    Point spots[MAX_MAP_SIZE * MAX_MAP_SIZE];
+    int n = 0;
+    for (int y = 1; y < m->height - 1; ++y) {
+        for (int x = 1; x < m->width - 1; ++x) {
+            char *cell = &m->cells[y][x];
+            if (*cell == ' ') *cell = '.';
+            else if (*cell == '.') spots[n++] = (Point){x, y};
+        }
+    }
+    int count = (m->width - 2) * (m->height - 2) / CELLS_PER_OBJECT;
+    if (count > n) count = n;
+    if (count < TYPE_COUNT) return 0;
+    m->entities = calloc(count, sizeof *m->entities);
+    if (!m->entities) return 0;
+    m->count = count;
+    for (int i = 0; i < count; ++i) {
+        int index = rand() % n;
+        Point pos = spots[index];
+        spots[index] = spots[--n]; // Эту позицию больше не выбираем.
+        Entity *e = &m->entities[i];
+        *e = make_entity(i % TYPE_COUNT, pos.x, pos.y, m->floor);
+        m->cells[pos.y][pos.x] = e->symbol;
+    }
+    return 1;
+}
+
+static int generate(Map *m, Player *p) {
     for (int y = 0; y < m->height; ++y) {
         for (int x = 0; x < m->width; ++x) {
-            int roll = rand() % 100;
-            char tile = '.';
-            if (!x || !y || x == m->width-1 || y == m->height-1) tile = '#';
-            else if (roll < OBSTACLE_CHANCE) tile = rand() % 2 ? 'R' : 'T';
-            else if (roll < OBSTACLE_CHANCE + WIND_CHANCE)
-                tile = WIND_SIGNS[rand() % (sizeof WIND_SIGNS - 1)];
-            m->cells[y][x] = tile;
+            int border = !x || !y || x == m->width - 1 || y == m->height - 1;
+            m->cells[y][x] = border ? '#' : '.';
         }
     }
     p->x = 1 + rand() % (m->width - 2);
@@ -59,17 +85,26 @@ static void generate(Map *m, Player *p) {
         y = 1 + rand() % (m->height - 2);
     } while (x == p->x && y == p->y);
     // Оставляем свободный путь от D до U, даже если препятствий много.
-    for (int i = p->x; i != x; i += i < x ? 1 : -1) m->cells[p->y][i] = '.';
-    for (int j = p->y; j != y; j += j < y ? 1 : -1) m->cells[j][x] = '.';
-    m->cells[p->y][x] = '.';
+    for (int i = p->x; i != x; i += i < x ? 1 : -1) m->cells[p->y][i] = ' ';
+    for (int j = p->y; j != y; j += j < y ? 1 : -1) m->cells[j][x] = ' ';
+    m->cells[p->y][x] = ' ';
     m->cells[p->y][p->x] = 'D';
     m->cells[y][x] = 'U';
+    // Стрелки размещаем вне коридора, оставляя места всем типам сущностей.
+    int spare = (m->height - 2) * (m->width - 2) / 2;
+    for (int j = 1; j < m->height - 1 && spare; ++j)
+        for (int i = 1; i < m->width - 1 && spare; ++i)
+            if (m->cells[j][i] == '.' && rand() % PERCENT < WIND_CHANCE) {
+                m->cells[j][i] = WIND_SIGNS[rand() % (sizeof WIND_SIGNS - 1)];
+                --spare;
+            }
+    return populate(m);
 }
 
 static int move_one(const Map *m, Player *p, int dx, int dy) {
     int x = p->x + dx, y = p->y + dy;
     if (x < 0 || y < 0 || x >= m->width || y >= m->height) return 0;
-    if (strchr("#TR", m->cells[y][x])) return 0;
+    if (strchr("#TRM+", m->cells[y][x])) return 0;
     p->x = x;
     p->y = y;
     return 1;

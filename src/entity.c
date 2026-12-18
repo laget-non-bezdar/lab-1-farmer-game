@@ -4,7 +4,6 @@
 
 // ===== НАЧАЛО ЛР №6 | Свойства и поиск объектов =====
 #define GROWTH_PERCENT 25
-#define PERCENT 100
 #define TREE_HP 8
 #define ROCK_HP 12
 #define BEAST_HP 12

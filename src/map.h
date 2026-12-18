@@ -1,8 +1,11 @@
 #ifndef MAP_H
 #define MAP_H
-#include "player.h"
+#include "entity.h"
 // ===== НАЧАЛО ЛР №5 | карта в памяти =====
 typedef struct Map {
+    Entity *entities;
+    int count;
+    char event[MAX_LINE_LEN];
     char **cells;
     int width, height, floor;
 } Map;
