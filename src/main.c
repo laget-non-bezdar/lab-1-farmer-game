@@ -17,7 +17,7 @@
 #define MIN_ITEM_ID 1
 #define MAX_ITEM_ID 9
 #define MAX_ITEMS 10
-#define MAX_NAME_LEN 32
+#include "utils.h"
 #define MAX_LINE_LEN 256
 #define MIN_MAP_SIZE 8
 #define MAX_MAP_SIZE 15
@@ -28,32 +28,6 @@
 void clear_input() {
     int ch;
     while ((ch = getchar()) != '\n' && ch != EOF);
-}
-
-int load_items(char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
-    strcpy(item_names[0], "Пусто");
-    strcpy(item_names[1], "Дерево");
-    strcpy(item_names[2], "Камень");
-    strcpy(item_names[3], "Семена");
-    strcpy(item_names[4], "Лейка");
-    strcpy(item_names[5], "Мотыга");
-    strcpy(item_names[6], "Яблоко");
-    strcpy(item_names[7], "Пшеница");
-    strcpy(item_names[8], "Молоко");
-    strcpy(item_names[9], "Золотая_монета");
-
-    FILE *file = fopen("items.txt", "r");
-    if (file == NULL) return 0;
-
-    int id;
-    char name[MAX_NAME_LEN];
-    while (fscanf(file, "%d %31s", &id, name) == 2) {
-        if (id >= 0 && id < MAX_ITEMS) {
-            strcpy(item_names[id], name);
-        }
-    }
-    fclose(file);
-    return 1;
 }
 
 void print_inventory(int inventory[], char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
@@ -85,13 +59,6 @@ int remove_duplicates(int inventory[]) {
     return removed_count;
 }
 
-int find_item_id(char item_names[MAX_ITEMS][MAX_NAME_LEN], char target_name[]) {
-    for (int i = 0; i < MAX_ITEMS; i++) {
-        if (strcmp(item_names[i], target_name) == 0) return i;
-    }
-    return -1;
-}
-
 void write_diary(char farmer_name[], int day, int hour, int inventory[], char item_names[MAX_ITEMS][MAX_NAME_LEN]) {
     FILE *file = fopen("diary.txt", "a");
     if (file == NULL) {
@@ -112,76 +79,6 @@ void write_diary(char farmer_name[], int day, int hour, int inventory[], char it
     fclose(file);
     printf("Сводка сохранена в diary.txt!\n");
 }
-
-void unpack_map_task() {
-    FILE *in = fopen("input.txt", "r");
-    if (in == NULL) {
-        printf("Ошибка: файл input.txt не найден!\n");
-        return;
-    }
-    FILE *out = fopen("output.txt", "w");
-    if (out == NULL) {
-        printf("Ошибка создания output.txt!\n");
-        fclose(in);
-        return;
-    }
-
-    char line[MAX_LINE_LEN];
-    int expected_len = -1, line_num = 0, error = 0;
-
-    printf("\n--- Распаковка карты (Вариант 10) ---\n");
-    fprintf(out, "--- Распаковка карты (Вариант 10) ---\n");
-
-    while (fgets(line, sizeof(line), in) != NULL) {
-        if (line[0] == '\n' || line[0] == '\r' || line[0] == '\0') continue;
-        line_num++;
-
-        char unpacked[MAX_LINE_LEN];
-        int out_idx = 0, i = 0;
-
-        while (line[i] != '\0' && line[i] != '\n' && line[i] != '\r') {
-            int count = 0;
-            while (line[i] >= '0' && line[i] <= '9') {
-                count = count * 10 + (line[i] - '0');
-                i++;
-            }
-            char symbol = line[i];
-            if (count == 0 || symbol == '\0' || symbol == '\n' || symbol == '\r') {
-                error = 1;
-                break;
-            }
-            i++;
-            for (int k = 0; k < count; k++) {
-                unpacked[out_idx] = symbol;
-                out_idx++;
-            }
-        }
-        unpacked[out_idx] = '\0';
-
-        if (error) {
-            printf("Ошибка формата в строке %d!\n", line_num);
-            fprintf(out, "Ошибка формата в строке %d!\n", line_num);
-            break;
-        }
-        if (expected_len == -1) expected_len = out_idx;
-        else if (out_idx != expected_len) {
-            printf("Ошибка в строке %d: геометрия карты нарушена (длина %d вместо %d)!\n", line_num, out_idx, expected_len);
-            fprintf(out, "Ошибка в строке %d: геометрия карты нарушена!\n", line_num);
-            error = 1;
-            break;
-        }
-        printf("%s\n", unpacked);
-        fprintf(out, "%s\n", unpacked);
-    }
-
-    if (!error && line_num > 0) {
-        printf("Карта успешно распакована! Ширина строк: %d. Сохранено в output.txt\n", expected_len);
-        fprintf(out, "Карта успешно распакована! Ширина строк: %d.\n", expected_len);
-    }
-    fclose(in);
-    fclose(out);
-}
-
 
 // Выделение динамической памяти под двумерную карту
 char** create_map(int height, int width) {
