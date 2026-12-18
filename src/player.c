@@ -1,0 +1,123 @@
+#define _CRT_SECURE_NO_WARNINGS
+#include "player.h"
+#include <stdio.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+
+// ===== НАЧАЛО ЛР №5 | создание героя =====
+Player *create_player(const char *name) {
+    Player *p = calloc(1, sizeof *p);
+    if (!p) return NULL;
+    snprintf(p->name, sizeof p->name, "%s", name);
+    p->hp = p->max_hp = START_HP;
+    p->stamina = p->max_stamina = START_STAMINA;
+    int start[INVENTORY_SIZE] = {WOOD, ROCK, WOOD, SEED, EMPTY, ROCK, APPLE, SEED, WOOD, CAN};
+    memcpy(p->inventory, start, sizeof start);
+    return p;
+}
+// ===== КОНЕЦ ЛР №5 | создание героя =====
+
+// ===== НАЧАЛО ЛР №2 | рюкзак и дубликаты =====
+static void print_bag(FILE *out, const Player *p, char names[][MAX_NAME_LEN]) {
+    for (int i = 0; i < INVENTORY_SIZE; ++i) {
+        int id = p->inventory[i];
+        fprintf(out, "Слот %d: [%d] %s\n", i, id, names[id]);
+    }
+}
+
+static int remove_duplicates(Player *p) {
+    int removed = 0;
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (p->inventory[i] == EMPTY) continue;
+        for (int j = i + 1; j < INVENTORY_SIZE; j++) {
+            if (p->inventory[i] == p->inventory[j]) {
+                p->inventory[j] = EMPTY;
+                ++removed;
+            }
+        }
+    }
+    return removed;
+}
+
+void manage_bag(Player *p, int choice, char names[][MAX_NAME_LEN]) {
+    print_bag(stdout, p, names);
+    if (choice == 6) {
+        printf("Убрано дубликатов: %d\n", remove_duplicates(p));
+    } else {
+        int slot, id = EMPTY;
+        if (!read_number("Номер слота: ", 0, INVENTORY_SIZE - 1, &slot)) return;
+        if (choice == 4) {
+            for (int i = 1; i < MAX_ITEMS; ++i) printf("%d — %s\n", i, names[i]);
+            if (!read_number("ID предмета: ", 1, MAX_ITEMS - 1, &id)) return;
+        }
+        p->inventory[slot] = id;
+    }
+    print_bag(stdout, p, names);
+}
+// ===== КОНЕЦ ЛР №2 | рюкзак и дубликаты =====
+
+// ===== НАЧАЛО ЛР №3 | поиск и дневник =====
+void search_bag(const Player *p, char names[][MAX_NAME_LEN]) {
+    char query[MAX_NAME_LEN];
+    if (!read_line("Название из каталога: ", query, sizeof query)) return;
+    int id = find_item_id(names, query);
+    if (id < 0) { puts("Предмета нет в каталоге."); return; }
+    int found = 0;
+    for (int i = 0; i < INVENTORY_SIZE; ++i) {
+        if (p->inventory[i] == id) {
+            printf("%s в слоте %d\n", query, i);
+            ++found;
+        }
+    }
+    printf("Найдено: %d\n", found);
+}
+
+static void summary(FILE *out, const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
+    fprintf(out, "%s | День %d, %02d:00 | HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
+            p->name, time.day, time.hour, p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold);
+    print_bag(out, p, names);
+}
+
+void write_diary(const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
+    FILE *file = fopen("diary.txt", "a");
+    if (!file) { puts("Не удалось открыть diary.txt."); return; }
+    summary(file, p, time, names);
+    int failed = ferror(file);
+    if (fclose(file) || failed) puts("Ошибка записи.");
+    else { summary(stdout, p, time, names); puts("Запись добавлена в diary.txt."); }
+}
+// ===== КОНЕЦ ЛР №3 | поиск и дневник =====
+
+// ===== НАЧАЛО ЛР №5 | карточка и режим дня =====
+void show_card(const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
+    summary(stdout, p, time, names);
+}
+
+void advance_hour(Player *p, Clock *time) {
+    if (time->hour == BEDTIME) return;
+    if (++time->hour == HOURS_IN_DAY) {
+        time->hour = 0;
+        ++time->day;
+    }
+    (void)p;
+}
+
+void time_menu(Player *p, Clock *time) {
+    int action, hours;
+    printf("День %d, %02d:00\n", time->day, time->hour);
+    if (!read_number("1 — часы, 2 — ждать, 3 — спать, 0 — назад: ", 0, 3, &action)) return;
+    if (action == 2) {
+        if (time->hour == BEDTIME) { puts("Уже 02:00. Пора спать."); return; }
+        if (!read_number("Сколько часов ждать? ", 1, INT_MAX, &hours)) return;
+        while (hours-- > 0 && time->hour != BEDTIME) advance_hour(p, time);
+    } else if (action == 3) {
+        ++time->day;
+        time->hour = START_HOUR;
+        p->hp = p->max_hp;
+        p->stamina = p->max_stamina;
+        puts("Сон восстановил здоровье и выносливость.");
+    }
+    printf("День %d, %02d:00\n", time->day, time->hour);
+}
+// ===== КОНЕЦ ЛР №5 | карточка и режим дня =====
