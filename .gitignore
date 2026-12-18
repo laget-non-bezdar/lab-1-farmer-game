@@ -1,6 +1,8 @@
 *.exe
 *.o
-*.out
+.vscode/
 .vs/
-diary.txt
 output.txt
+diary.txt
+save.txt
+save.txt.tmp
