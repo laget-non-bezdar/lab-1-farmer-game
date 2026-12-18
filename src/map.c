@@ -191,10 +191,7 @@ static void rescue(Player *p) {
 // ===== НАЧАЛО ЛР №4 | шаг и сдвиг ветром, с расходами из ЛР №5 =====
 static void walk(Map *m, Player *p, const Clock *time, char cmd) {
     int dx, dy;
-    if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
-        puts("Неизвестная команда.");
-        return;
-    }
+    if (!direction(cmd, &dx, &dy)) return;
     if (!move_one(m, p, dx, dy)) { strcpy(m->event, "Путь закрыт."); return; }
     strcpy(m->event, "Шаг.");
     pay_step(p);
@@ -239,7 +236,7 @@ static void update(Map *m, Player *p, Clock *clock, Trip *trip,
     Entity *e = entity_at(m->entities, m->count, p->x + dx, p->y + dy);
     if (!e) {
         walk(m, p, clock, cmd);
-        if (p->hunger < LOW_FOOD && p->hp > 0) strcat(m->event, " Голод! E — поесть.");
+        if (!p->godmode && p->hunger < LOW_FOOD && p->hp > 0) strcat(m->event, " Голод! E — поесть.");
         return;
     }
     interact(p, e, names, m->event);

@@ -137,7 +137,7 @@ static void fight(Player *p, Entity *e, char names[][MAX_NAME_LEN], char *event)
         if (loss > p->stats.max_loss) p->stats.max_loss = loss;
         p->hp -= loss;
         if (p->hp < 0) p->hp = 0;
-        snprintf(event, MAX_LINE_LEN, "Удар %d. У врага %d/%d HP. Ответ: -%d HP.",
+        snprintf(event, MAX_LINE_LEN, "Удар %d. У врага %d/%d HP. Полученный урон: %d HP.",
                  hit, e->hp, e->max_hp, loss);
     }
 }

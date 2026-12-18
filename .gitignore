@@ -4,3 +4,6 @@
 .vs/
 diary.txt
 output.txt
+.vscode/
+save.txt
+save.txt.tmp

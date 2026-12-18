@@ -128,7 +128,17 @@ static int read_profile(FILE *file, Player *p, Clock *clock) {
 }
 
 Player *load_game(const char *path, Player *old, Clock *clock, int godmode) {
+#ifdef _WIN32
+    // Путь из argv уже в UTF-8. Обычный fopen может исказить кириллицу.
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+    wchar_t *wide = n ? malloc((size_t)n * sizeof *wide) : NULL;
+    if (!wide) { puts("Не удалось прочитать путь."); return old; }
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, n);
+    FILE *file = _wfopen(wide, L"r");
+    free(wide);
+#else
     FILE *file = fopen(path, "r");
+#endif
     if (!file) { printf("Не удалось открыть %s.\n", path); return old; }
     Player copy = {0};
     Clock saved = {0};
