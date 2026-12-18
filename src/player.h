@@ -13,8 +13,24 @@ typedef struct Player {
     int hp, max_hp;
     int stamina, max_stamina;
     int gold, x, y;
+    int hunger, steps_in_group; // Сытость и число пройденных клеток в текущей пятёрке.
     int inventory[INVENTORY_SIZE];
 } Player;
+
+// ===== НАЧАЛО ЛР №5 | вариант 10, рацион =====
+#define FULL 100
+#define LOW_FOOD 20
+#define STEPS_PER_COST 5
+#define HOURLY_COST 5
+#define WALK_COST 5
+#define HUNGER_DAMAGE 2
+typedef struct Food {
+    const char *name;
+    int satiety, energy;
+} Food;
+void eat(Player *p);
+void hunger_step(Player *p);
+// ===== КОНЕЦ ЛР №5 | вариант 10, рацион =====
 
 Player *create_player(const char *name);
 void show_card(const Player *p, Clock time, char names[][MAX_NAME_LEN]);

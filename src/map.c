@@ -98,6 +98,7 @@ static int direction(char c, int *dx, int *dy) {
 static void draw(const Map *m, const Player *p, const Clock *time) {
     printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
            p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold, m->floor, time->hour);
+    printf("Сытость: %d/%d | День %d\n", p->hunger, FULL, time->day);
     for (int y = 0; y < m->height; ++y) {
         for (int x = 0; x < m->width; ++x)
             printf("%c ", x == p->x && y == p->y ? '@' : m->cells[y][x]);
@@ -113,6 +114,7 @@ static int exhausted(const Player *p, const Clock *time) {
 
 static void pay_step(Player *p) {
     p->stamina -= STEP_COST;
+    hunger_step(p);
 }
 
 static void climb(Player *p, Clock *time, int new_floor) {
@@ -129,7 +131,7 @@ static void rescue(Player *p) {
     printf("Обморок! Спасатели забрали %d. Осталось золота: %d.\n", fee, p->gold);
 }
 
-// ЛР 4 задаёт движение, ЛР 5 учитывает каждую фактически пройденную клетку.
+// ===== НАЧАЛО ЛР №4 | шаг и сдвиг ветром, с расходами из ЛР №5 =====
 static void walk(const Map *m, Player *p, const Clock *time, char cmd) {
     int dx, dy;
     if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
@@ -149,6 +151,8 @@ static void walk(const Map *m, Player *p, const Clock *time, char cmd) {
     }
 }
 
+// ===== КОНЕЦ ЛР №4 | шаг и сдвиг ветром, с расходами из ЛР №5 =====
+
 void start_adventure(Player *p, Clock *time) {
     if (!p || exhausted(p, time)) { puts("Поход недоступен. Создайте героя или поспите."); return; }
     Map *m = create_map(1);
@@ -157,9 +161,10 @@ void start_adventure(Player *p, Clock *time) {
     for (;;) {
         draw(m, p, time);
         char line[MAX_LINE_LEN];
-        if (!read_line("WASD — шаг, Q — домой на D: ", line, sizeof line)) break;
+        if (!read_line("WASD — шаг, E — еда, Q — домой на D: ", line, sizeof line)) break;
         if (line[1]) { puts("Введите одну клавишу."); continue; }
         char cmd = (char)tolower((unsigned char)line[0]);
+        if (cmd == 'e') { eat(p); continue; }
         if (cmd == 'q') {
             if (m->cells[p->y][p->x] == 'D') { puts("Вернулись домой."); break; }
             puts("Для выхода встаньте на D.");

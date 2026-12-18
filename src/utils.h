@@ -1,6 +1,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+// ===== НАЧАЛО ЛР №5 | общий интерфейс и часы =====
 #define MAX_ITEMS 10
 #define MAX_NAME_LEN 64
 #define MAX_LINE_LEN 256
@@ -19,4 +20,5 @@ int load_items(char names[][MAX_NAME_LEN]);
 int find_item_id(char names[][MAX_NAME_LEN], const char *name);
 void unpack_map_task(void);
 void release(void *address);
+// ===== КОНЕЦ ЛР №5 | общий интерфейс и часы =====
 #endif

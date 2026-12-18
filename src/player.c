@@ -11,6 +11,7 @@ Player *create_player(const char *name) {
     if (!p) return NULL;
     snprintf(p->name, sizeof p->name, "%s", name);
     p->hp = p->max_hp = START_HP;
+    p->hunger = FULL;
     p->stamina = p->max_stamina = START_STAMINA;
     int start[INVENTORY_SIZE] = {WOOD, ROCK, WOOD, SEED, EMPTY, ROCK, APPLE, SEED, WOOD, CAN};
     memcpy(p->inventory, start, sizeof start);
@@ -76,6 +77,7 @@ void search_bag(const Player *p, char names[][MAX_NAME_LEN]) {
 static void summary(FILE *out, const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
     fprintf(out, "%s | День %d, %02d:00 | HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
             p->name, time.day, time.hour, p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold);
+    fprintf(out, "Сытость: %d/%d\n", p->hunger, FULL);
     print_bag(out, p, names);
 }
 
@@ -89,6 +91,57 @@ void write_diary(const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
 }
 // ===== КОНЕЦ ЛР №3 | поиск и дневник =====
 
+// ===== НАЧАЛО ЛР №5 | вариант 10, питание =====
+static void lose_food(Player *p, int cost) {
+    p->hunger -= cost;
+    if (p->hunger < 0) p->hunger = 0;
+}
+
+void hunger_step(Player *p) {
+    if (++p->steps_in_group == STEPS_PER_COST) {
+        p->steps_in_group = 0;
+        lose_food(p, WALK_COST);
+    }
+    if (p->hunger < LOW_FOOD) {
+        p->hp -= HUNGER_DAMAGE;
+        if (p->hp < 0) p->hp = 0;
+        puts("Голод! Вы теряете здоровье. Нажмите E, чтобы поесть.");
+    }
+}
+
+void eat(Player *p) {
+    const Food menu[MAX_ITEMS] = {
+        [APPLE] = {"Яблоко", 30, 10},
+        [WHEAT] = {"Пшеница", 10, 5},
+        [MILK] = {"Молоко", 20, 15}
+    };
+    int available = 0;
+    for (int i = 0; i < INVENTORY_SIZE; ++i) {
+        Food f = menu[p->inventory[i]];
+        if (f.name) {
+            printf("%d. %s (сытость +%d, силы +%d)\n", i, f.name, f.satiety, f.energy);
+            ++available;
+        }
+    }
+    if (!available) { puts("В рюкзаке нет еды."); return; }
+    int slot;
+    if (!read_number("Слот с едой (-1 отмена): ", -1, INVENTORY_SIZE-1, &slot) || slot < 0)
+        return;
+    Food f = menu[p->inventory[slot]];
+    if (!f.name) { puts("В этом слоте нет еды."); return; }
+    if (p->hunger == FULL && p->stamina == p->max_stamina) {
+        puts("Вы уже сыты и полны сил.");
+        return;
+    }
+    p->hunger += f.satiety;
+    if (p->hunger > FULL) p->hunger = FULL;
+    p->stamina += f.energy;
+    if (p->stamina > p->max_stamina) p->stamina = p->max_stamina;
+    p->inventory[slot] = EMPTY;
+    printf("Съедено: %s. Сытость: %d. Силы: %d.\n", f.name, p->hunger, p->stamina);
+}
+// ===== КОНЕЦ ЛР №5 | вариант 10, питание =====
+
 // ===== НАЧАЛО ЛР №5 | карточка и режим дня =====
 void show_card(const Player *p, Clock time, char names[][MAX_NAME_LEN]) {
     summary(stdout, p, time, names);
@@ -100,7 +153,7 @@ void advance_hour(Player *p, Clock *time) {
         time->hour = 0;
         ++time->day;
     }
-    (void)p;
+    lose_food(p, HOURLY_COST);
 }
 
 void time_menu(Player *p, Clock *time) {

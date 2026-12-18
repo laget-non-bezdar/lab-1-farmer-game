@@ -6,6 +6,7 @@
 #include <ctype.h>
 #include <errno.h>
 
+// ===== НАЧАЛО ЛР №5 | проверка ввода и освобождение памяти =====
 // Возвращаем 0 только при завершении ввода. Длинную строку дочитываем целиком.
 int read_line(const char *prompt, char *line, int capacity) {
     for (;;) {
@@ -54,6 +55,9 @@ void release(void *address) {
     printf("Память структуры по адресу %s освобождена\n", label);
 }
 
+// ===== КОНЕЦ ЛР №5 | проверка ввода и освобождение памяти =====
+
+// ===== НАЧАЛО ЛР №3 | каталог и распаковка =====
 int load_items(char names[][MAX_NAME_LEN]) {
     const char defaults[MAX_ITEMS][MAX_NAME_LEN] = {
         "Пусто","Дерево","Камень","Семена","Лейка","Мотыга",
@@ -65,6 +69,7 @@ int load_items(char names[][MAX_NAME_LEN]) {
     char line[MAX_LINE_LEN], name[MAX_NAME_LEN], extra;
     int seen[MAX_ITEMS] = {0}, count = 0;
     while (fgets(line, sizeof line, file)) {
+        if (!strchr(line, '\n') && !feof(file)) { count = -1; break; }
         int id;
         if (sscanf(line, "%3d %63s %c", &id, name, &extra) != 2 ||
             id < 0 || id >= MAX_ITEMS || seen[id]) {
@@ -132,3 +137,4 @@ void unpack_map_task(void) {
     if (fclose(out)) puts("Ошибка записи output.txt.");
     else if (ok) printf("Карта распакована в output.txt. Ширина %d.\n", width);
 }
+// ===== КОНЕЦ ЛР №3 | каталог и распаковка =====
