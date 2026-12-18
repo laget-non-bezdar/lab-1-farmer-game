@@ -8,7 +8,18 @@
 #define START_STAMINA 50
 enum Item { EMPTY, WOOD, ROCK, SEED, CAN, HOE, APPLE, WHEAT, MILK, COIN };
 
+// ЛР №6. Вариант 10. Уровень хранится отдельно от номера этажа.
+#define BASE_ATTACK 5
+#define BASE_DEFENSE 2
+#define XP_FACTOR 20
+#define HP_GAIN 10
+#define ATTACK_GAIN 2
+#define DEFENSE_GAIN 1
+#define RESOURCE_XP 5
+#define MONSTER_XP 10
+
 typedef struct Player {
+    int attack, defense, exp, level;
     char name[MAX_NAME_LEN];
     int hp, max_hp;
     int stamina, max_stamina;
@@ -28,6 +39,7 @@ typedef struct Food {
     const char *name;
     int satiety, energy;
 } Food;
+void gain_exp(Player *p, int amount);
 void eat(Player *p);
 void hunger_step(Player *p);
 // ===== КОНЕЦ ЛР №5 | вариант 10, рацион =====

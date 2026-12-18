@@ -12,6 +12,9 @@ Player *create_player(const char *name) {
     snprintf(p->name, sizeof p->name, "%s", name);
     p->hp = p->max_hp = START_HP;
     p->hunger = FULL;
+    p->level = 1;
+    p->attack = BASE_ATTACK;
+    p->defense = BASE_DEFENSE;
     p->stamina = p->max_stamina = START_STAMINA;
     int start[INVENTORY_SIZE] = {WOOD, ROCK, WOOD, SEED, EMPTY, ROCK, APPLE, SEED, WOOD, CAN};
     memcpy(p->inventory, start, sizeof start);
@@ -78,6 +81,8 @@ static void summary(FILE *out, const Player *p, Clock time, char names[][MAX_NAM
     fprintf(out, "%s | День %d, %02d:00 | HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
             p->name, time.day, time.hour, p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold);
     fprintf(out, "Сытость: %d/%d\n", p->hunger, FULL);
+    fprintf(out, "Уровень %d | Опыт %d/%d | Атака %d | Защита %d\n",
+            p->level, p->exp, p->level * XP_FACTOR, p->attack, p->defense);
     print_bag(out, p, names);
 }
 
@@ -174,3 +179,19 @@ void time_menu(Player *p, Clock *time) {
     printf("День %d, %02d:00\n", time->day, time->hour);
 }
 // ===== КОНЕЦ ЛР №5 | карточка и режим дня =====
+
+ // ===== НАЧАЛО ЛР №6 | Ролевая прогрессия, вариант 10 =====
+void gain_exp(Player *p, int amount) {
+    p->exp += amount;
+    // Списываем порог старого уровня. Лишний опыт остаётся у героя.
+    while (p->exp >= p->level * XP_FACTOR) {
+        p->exp -= p->level * XP_FACTOR;
+        ++p->level;
+        p->attack += ATTACK_GAIN;
+        p->defense += DEFENSE_GAIN;
+        p->max_hp += HP_GAIN;
+        p->hp = p->max_hp;
+        p->stamina = p->max_stamina;
+    }
+}
+// ===== КОНЕЦ ЛР №6 | Ролевая прогрессия =====
