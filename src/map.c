@@ -88,3 +88,97 @@ static int direction(char c, int *dx, int *dy) {
     return 1;
 }
 // ===== КОНЕЦ ЛР №4 | башня и сквозняк =====
+
+// ===== НАЧАЛО ЛР №5 | состояние героя в башне =====
+#define STEP_COST 1
+#define FLOOR_COST 5
+#define GOLD_FACTOR 10
+#define RESCUE_DIVISOR 2
+
+static void draw(const Map *m, const Player *p, const Clock *time) {
+    printf("\nHP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | Время: %02d:00\n",
+           p->hp, p->max_hp, p->stamina, p->max_stamina, p->gold, m->floor, time->hour);
+    for (int y = 0; y < m->height; ++y) {
+        for (int x = 0; x < m->width; ++x)
+            printf("%c ", x == p->x && y == p->y ? '@' : m->cells[y][x]);
+        putchar('\n');
+    }
+    printf("@ — вы на [%c], D — выход, U — вверх, # T R — преграды, стрелки — ветер.\n",
+           m->cells[p->y][p->x]);
+}
+
+static int exhausted(const Player *p, const Clock *time) {
+    return p->stamina <= 0 || p->hp <= 0 || time->hour == BEDTIME;
+}
+
+static void pay_step(Player *p) {
+    p->stamina -= STEP_COST;
+}
+
+static void climb(Player *p, Clock *time, int new_floor) {
+    p->stamina -= FLOOR_COST;
+    if (p->stamina < 0) p->stamina = 0;
+    advance_hour(p, time);
+    p->gold += GOLD_FACTOR * new_floor;
+    printf("Этаж %d. Награда: %d.\n", new_floor, GOLD_FACTOR * new_floor);
+}
+
+static void rescue(Player *p) {
+    int fee = p->gold / RESCUE_DIVISOR;
+    p->gold -= fee;
+    printf("Обморок! Спасатели забрали %d. Осталось золота: %d.\n", fee, p->gold);
+}
+
+// ЛР 4 задаёт движение, ЛР 5 учитывает каждую фактически пройденную клетку.
+static void walk(const Map *m, Player *p, const Clock *time, char cmd) {
+    int dx, dy;
+    if (!strchr("wasd", cmd) || !direction(cmd, &dx, &dy)) {
+        puts("Неизвестная команда.");
+        return;
+    }
+    if (!move_one(m, p, dx, dy)) { puts("Путь закрыт."); return; }
+    pay_step(p);
+    char tile = m->cells[p->y][p->x];
+    if (!strchr(WIND_SIGNS, tile)) return;
+    direction(tile, &dx, &dy);
+    puts("Сквозняк!");
+    for (int i = 0; i < WIND_PUSH && !exhausted(p, time); ++i) {
+        if (!move_one(m, p, dx, dy)) break;
+        pay_step(p);
+        if (m->cells[p->y][p->x] == 'U') break;
+    }
+}
+
+void start_adventure(Player *p, Clock *time) {
+    if (!p || exhausted(p, time)) { puts("Поход недоступен. Создайте героя или поспите."); return; }
+    Map *m = create_map(1);
+    if (!m) { puts("Не хватает памяти для карты."); return; }
+    generate(m, p);
+    for (;;) {
+        draw(m, p, time);
+        char line[MAX_LINE_LEN];
+        if (!read_line("WASD — шаг, Q — домой на D: ", line, sizeof line)) break;
+        if (line[1]) { puts("Введите одну клавишу."); continue; }
+        char cmd = (char)tolower((unsigned char)line[0]);
+        if (cmd == 'q') {
+            if (m->cells[p->y][p->x] == 'D') { puts("Вернулись домой."); break; }
+            puts("Для выхода встаньте на D.");
+            continue;
+        }
+        walk(m, p, time, cmd);
+        if (exhausted(p, time)) { rescue(p); break; }
+        if (m->cells[p->y][p->x] == 'U') {
+            int next = m->floor + 1;
+            free_map(m);
+            m = NULL;
+            climb(p, time, next);
+            if (exhausted(p, time)) { rescue(p); break; }
+            m = create_map(next);
+            if (!m) { puts("Не хватает памяти для карты."); break; }
+            generate(m, p);
+        }
+    }
+    free_map(m);
+    p->x = p->y = 0;
+}
+// ===== КОНЕЦ ЛР №5 | состояние героя в башне =====
